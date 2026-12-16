@@ -15,9 +15,9 @@ public sealed class OpenMeteoClient(HttpClient http)
             ?.Results.Where(city => string.Equals(city.CountryCode, "US", StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
     }
 
-    public async Task<WeatherForecast> GetForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    public async Task<WeatherForecast> GetForecastAsync(double latitude, double longitude, bool celsius, bool kmh, CancellationToken cancellationToken)
     {
-        return await http.GetFromJsonAsync<WeatherForecast>(WeatherService.BuildOpenMeteoUrl(latitude, longitude), cancellationToken)
+        return await http.GetFromJsonAsync<WeatherForecast>(WeatherService.BuildOpenMeteoUrl(latitude, longitude, celsius, kmh), cancellationToken)
                ?? throw new InvalidDataException("Open-Meteo returned an empty forecast.");
     }
 }

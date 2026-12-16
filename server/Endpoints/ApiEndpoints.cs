@@ -25,6 +25,8 @@ public static class ApiEndpoints
         api.MapGet("/weather", async (
             [FromQuery] double latitude,
             [FromQuery] double longitude,
+            [FromQuery] bool? celsius,
+            [FromQuery] bool? kmh,
             OpenMeteoClient weather,
             CancellationToken cancellationToken) =>
         {
@@ -33,7 +35,7 @@ public static class ApiEndpoints
                 return Results.BadRequest(new { error = "Coordinates are outside valid ranges." });
             }
 
-            return Results.Ok(await weather.GetForecastAsync(latitude, longitude, cancellationToken));
+            return Results.Ok(await weather.GetForecastAsync(latitude, longitude, celsius ?? false, kmh ?? false, cancellationToken));
         }).CacheOutput("weather");
 
         return endpoints;

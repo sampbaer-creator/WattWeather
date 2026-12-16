@@ -1,0 +1,151 @@
+@implements IDisposable
+@inject WeatherService Api
+@inject IJSRuntime Js
+
+<div class="sheet-backdrop @(Open ? "open" : "")" @onclick="CloseAsync"></div>
+<section class="sheet @(Open ? "open" : "")" role="dialog" aria-modal="true" aria-label="Search for a city" inert="@(!Open)">
+    <div class="sheet-grabber"></div>
+    <div class="search-row">
+        <label class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
+            <span class="sr-only">City or ZIP code</span>
+            <input @ref="_input" value="@_query" @oninput="HandleInput" @onkeydown="HandleKeyDown" type="search" enterkeyhint="search"
+                   autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Search city or ZIP" />
+            @if (_query.Length > 0) { <button type="button" class="clear-x" aria-label="Clear" @onclick="Clear">✕</button> }
+        </label>
+        <button type="button" class="link-button" @onclick="CloseAsync">Cancel</button>
+    </div>
+
+    <div class="sheet-body">
+        @if (_query.Trim().Length < 2)
+        {
+            <button type="button" class="locate-row" @onclick="UseMyLocationAsync" disabled="@_locating">
+                <span class="locate-icon">@(_locating ? "⏳" : "➤")</span>
+                <span><strong>@(_locating ? "Finding you…" : "Use my location")</strong><small>Weather right where you are</small></span>
+            </button>
+            <h3 class="section-label">Try a vibe</h3>
+            <div class="chip-cloud">
+                @foreach (var (emoji, name) in Suggestions)
+                {
+                    <button type="button" class="chip" @onclick="() => SearchForAsync(name)">@emoji @name</button>
+                }
+            </div>
+        }
+        else if (_busy && _results.Count == 0)
+        {
+            <div class="search-status"><span class="spinner"></span> Searching the skies…</div>
+        }
+        else
+        {
+            <ul class="result-list">
+                @foreach (var city in _results)
+                {
+                    <li>
+                        <button type="button" @onclick="() => PickAsync(city)">
+                            <strong>@city.Name</strong>
+                            <span>@string.Join(", ", new[] { city.State, city.Country }.Where(v => !string.IsNullOrWhiteSpace(v)))</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        @if (!string.IsNullOrWhiteSpace(_status)) { <p class="search-status @(_error ? "error" : "")">@_status</p> }
+    </div>
+</section>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<CityLocation> OnPicked { get; set; }
+
+    private static readonly (string, string)[] Suggestions =
+    [
+        ("🌴", "Miami"), ("🌁", "San Francisco"), ("🌵", "Phoenix"), ("❄️", "Anchorage"),
+        ("🌊", "Honolulu"), ("🗽", "New York"), ("🌧️", "Seattle"), ("🏔️", "Denver"), ("🎷", "New Orleans")
+    ];
+
+    private ElementReference _input;
+    private string _query = "";
+    private List<CityLocation> _results = [];
+    private string _status = "";
+    private bool _error, _busy, _locating, _wasOpen;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !_wasOpen) await Js.InvokeVoidAsync("wattWeather.focus", _input);
+        if (!Open && _wasOpen) { _query = ""; _results.Clear(); _status = ""; StateHasChanged(); }
+        _wasOpen = Open;
+    }
+
+    private Task HandleInput(ChangeEventArgs args) => SearchForAsync(args.Value?.ToString() ?? "", debounce: true);
+
+    private async Task SearchForAsync(string query, bool debounce = false)
+    {
+        _query = query;
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        _status = "";
+        _error = false;
+        if (query.Trim().Length < 2) { _results.Clear(); return; }
+        try
+        {
+            if (debounce) await Task.Delay(280, token);
+            _busy = true;
+            StateHasChanged();
+            _results = (await Api.SearchCitiesAsync(query, token)).ToList();
+            if (_results.Count == 0) _status = "No U.S. places match that. Try a city name or 5-digit ZIP.";
+        }
+        catch (OperationCanceledException) { }
+        catch
+        {
+            _results.Clear();
+            _status = "Search is offline right now. Check your connection.";
+            _error = true;
+        }
+        finally { if (!token.IsCancellationRequested) _busy = false; }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") await CloseAsync();
+        if (args.Key != "Enter") return;
+        if (_results.Count == 0) await SearchForAsync(_query);
+        if (_results.Count > 0) await PickAsync(_results[0]);
+    }
+
+    private void Clear() { _query = ""; _results.Clear(); _status = ""; }
+
+    private async Task UseMyLocationAsync()
+    {
+        _locating = true;
+        _status = "";
+        try
+        {
+            var pos = await Js.InvokeAsync<Coordinates>("wattWeather.geolocate");
+            await PickAsync(new CityLocation(CityLocation.CurrentLocationName, pos.Latitude, pos.Longitude, "United States", "US", null));
+        }
+        catch (JSException ex)
+        {
+            _status = ex.Message.Contains("denied")
+                ? "Location access is off. Enable it in Settings › Safari › Location, or search instead."
+                : "Couldn't find your location. Try searching instead.";
+            _error = true;
+        }
+        finally { _locating = false; }
+    }
+
+    private async Task PickAsync(CityLocation city)
+    {
+        await Js.InvokeVoidAsync("wattWeather.haptic", 15);
+        await OnPicked.InvokeAsync(city);
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    public void Dispose() { _cts?.Cancel(); _cts?.Dispose(); }
+
+    private sealed record Coordinates(double Latitude, double Longitude);
+}

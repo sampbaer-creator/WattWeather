@@ -30,7 +30,7 @@ builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.
 builder.Services.AddOutputCache(options =>
 {
     options.AddPolicy("locations", policy => policy.Expire(TimeSpan.FromHours(1)).SetVaryByQuery("query"));
-    options.AddPolicy("weather", policy => policy.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery("latitude", "longitude"));
+    options.AddPolicy("weather", policy => policy.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery("latitude", "longitude", "celsius", "kmh"));
 });
 builder.Services.AddRateLimiter(options =>
 {

@@ -24,19 +24,24 @@ public sealed class WeatherService(HttpClient http)
             string.Equals(city.CountryCode, "US", StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
     }
 
-    public async Task<WeatherForecast> GetForecastAsync(CityLocation city, CancellationToken cancellationToken = default)
+    public async Task<WeatherForecast> GetForecastAsync(CityLocation city, UnitSettings? units = null, CancellationToken cancellationToken = default)
     {
+        units ??= new UnitSettings();
         var url = IsStaticHosting
-            ? BuildOpenMeteoUrl(city.Latitude, city.Longitude)
-            : $"api/weather?latitude={city.Latitude:R}&longitude={city.Longitude:R}";
+            ? BuildOpenMeteoUrl(city.Latitude, city.Longitude, units.Celsius, units.Kmh)
+            : $"api/weather?latitude={city.Latitude:R}&longitude={city.Longitude:R}&celsius={units.Celsius.ToString().ToLowerInvariant()}&kmh={units.Kmh.ToString().ToLowerInvariant()}";
         return await http.GetFromJsonAsync<WeatherForecast>(url, cancellationToken)
                ?? throw new InvalidOperationException("Weather data was empty.");
     }
 
-    public static string BuildOpenMeteoUrl(double latitude, double longitude)
+    public static string BuildOpenMeteoUrl(double latitude, double longitude, bool celsius = false, bool kmh = false)
     {
-        const string current = "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,is_day";
+        const string current = "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day";
+        const string hourly = "temperature_2m,weather_code,precipitation_probability,is_day";
         const string daily = "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max";
-        return $"https://api.open-meteo.com/v1/forecast?latitude={latitude:R}&longitude={longitude:R}&current={current}&daily={daily}&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7";
+        var temperature = celsius ? "celsius" : "fahrenheit";
+        var wind = kmh ? "kmh" : "mph";
+        var precipitation = celsius ? "mm" : "inch";
+        return $"https://api.open-meteo.com/v1/forecast?latitude={latitude:R}&longitude={longitude:R}&current={current}&hourly={hourly}&daily={daily}&temperature_unit={temperature}&wind_speed_unit={wind}&precipitation_unit={precipitation}&timezone=auto&forecast_days=10&forecast_hours=48";
     }
 }

@@ -1,0 +1,250 @@
+@* One full-screen page of the weather pager. *@
+<article class="city-page" aria-label="Weather for @City.Name">
+    <div class="ptr" aria-hidden="true"><span class="ptr-spinner"></span><small class="ptr-label">Pull to refresh</small></div>
+
+    <header class="mini-bar" aria-hidden="true">
+        <strong>@City.Name</strong>
+        @if (F is not null) { <span>@Temp(F.Current.Temperature) · @WeatherPresentation.Label(F.Current.WeatherCode)</span> }
+    </header>
+
+    <div class="page-inner">
+        <section class="hero">
+            <div class="hero-actions">
+                @if (City.IsCurrentLocation) { <span class="loc-badge">➤ Current location</span> } else { <span></span> }
+                <button type="button" class="glass-icon" aria-label="Share this forecast" @onclick="() => OnShare.InvokeAsync(City)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12" /></svg>
+                </button>
+            </div>
+            <h1 class="city-name">@City.Name</h1>
+            @if (!string.IsNullOrWhiteSpace(City.State)) { <p class="city-sub">@City.State</p> }
+
+            @if (F is null)
+            {
+                <div class="hero-temp skeleton-temp"><span class="shimmer"></span></div>
+                <p class="hero-cond">@(Error ?? "Fetching the sky…")</p>
+            }
+            else
+            {
+                <div class="hero-temp">
+                    <span class="temp-num">@Math.Round(F.Current.Temperature)</span><span class="deg">°</span>
+                </div>
+                <p class="hero-cond"><span class="hero-emoji">@WeatherPresentation.Emoji(F.Current.WeatherCode, IsDay)</span> @WeatherPresentation.Label(F.Current.WeatherCode)</p>
+                <p class="hero-hl">H:@Temp(Highs.FirstOrDefault()) &nbsp; L:@Temp(Lows.FirstOrDefault())</p>
+            }
+        </section>
+
+        @if (F is not null)
+        {
+            @if (Stale is not null) { <div class="stale-pill">☁️ @Stale</div> }
+
+            <section class="glass card quip-card">
+                <p>@WeatherPresentation.Quip(F.Current.WeatherCode, IsDay, Units.Celsius ? F.Current.Temperature * 9 / 5 + 32 : F.Current.Temperature)
+                   Wind @Math.Round(F.Current.WindSpeed) @Units.SpeedSuffix@(F.Current.WindGusts > F.Current.WindSpeed + 5 ? $", gusting to {Math.Round(F.Current.WindGusts)}" : "").</p>
+                <div class="hourly" role="list">
+                    @foreach (var hour in Hours)
+                    {
+                        <div class="hour @(hour.Kind != HourKind.Hour ? "sun-event" : "")" role="listitem">
+                            <span class="hour-time">@hour.Label</span>
+                            <span class="hour-icon">@hour.Icon</span>
+                            @if (hour.Rain is >= 20) { <span class="hour-rain">@hour.Rain%</span> }
+                            <strong>@hour.Value</strong>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section class="glass card">
+                <h2 class="card-label"><span>📅</span> 10-DAY FORECAST</h2>
+                <ul class="daily">
+                    @foreach (var day in Days)
+                    {
+                        var bar = WeatherPresentation.RangeBar(RangeMin, RangeMax, day.Low, day.High);
+                        <li style="--i:@day.Index">
+                            <span class="day-name">@day.Name</span>
+                            <span class="day-icon">@WeatherPresentation.Emoji(day.Code)@if (day.Rain is >= 20) { <small>@day.Rain%</small> }</span>
+                            <span class="day-low">@Math.Round(day.Low)°</span>
+                            <span class="range">
+                                <i style="left:@Css(bar.Left)%;width:@Css(bar.Width)%;background:@BarGradient(day.Low, day.High)"></i>
+                                @if (day.Index == 0)
+                                {
+                                    var dot = WeatherPresentation.RangeBar(RangeMin, RangeMax, F.Current.Temperature, F.Current.Temperature).Left;
+                                    <b class="now-dot" style="left:@Css(dot)%"></b>
+                                }
+                            </span>
+                            <span class="day-high">@Math.Round(day.High)°</span>
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <section class="tiles">
+                <div class="glass tile">
+                    <h2 class="card-label"><span>☀️</span> UV INDEX</h2>
+                    <strong class="tile-big">@Math.Round(Uv)</strong>
+                    <p class="tile-sub">@WeatherPresentation.UvLabel(Uv)</p>
+                    <div class="uv-bar"><b style="left:@Css(Math.Clamp(Uv / 11 * 100, 0, 100))%"></b></div>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>🌅</span> @(SunProgress is >= 0 and <= 1 ? "SUNSET" : "SUNRISE")</h2>
+                    <strong class="tile-mid">@(SunProgress is >= 0 and <= 1 ? Time(Sunset) : Time(NextSunrise))</strong>
+                    <svg class="sun-arc" viewBox="0 0 120 56" aria-hidden="true">
+                        <path class="arc-track" d="M6 52 Q60 -14 114 52" />
+                        <line x1="0" y1="52" x2="120" y2="52" class="horizon" />
+                        @if (SunProgress is >= 0 and <= 1)
+                        {
+                            var t = SunProgress;
+                            var x = (1 - t) * (1 - t) * 6 + 2 * (1 - t) * t * 60 + t * t * 114;
+                            var y = (1 - t) * (1 - t) * 52 + 2 * (1 - t) * t * -14 + t * t * 52;
+                            <circle cx="@Css(x)" cy="@Css(y)" r="5.5" class="sun-dot" />
+                        }
+                    </svg>
+                    <p class="tile-sub">@(SunProgress is >= 0 and <= 1 ? $"Sunrise {Time(Sunrise)}" : $"Sunset {Time(Sunset)}")</p>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>💨</span> WIND</h2>
+                    <div class="compass">
+                        <span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">W</span>
+                        <i class="needle" style="--dir:@Css(F.Current.WindDirection + 180)deg"></i>
+                        <div class="compass-center"><strong>@Math.Round(F.Current.WindSpeed)</strong><small>@Units.SpeedSuffix</small></div>
+                    </div>
+                    <p class="tile-sub">From the @WeatherPresentation.WindDirection(F.Current.WindDirection)</p>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>🌡️</span> FEELS LIKE</h2>
+                    <strong class="tile-big">@Math.Round(F.Current.FeelsLike)°</strong>
+                    <p class="tile-sub">@FeelsNote</p>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>💧</span> HUMIDITY</h2>
+                    <strong class="tile-big">@Math.Round(F.Current.Humidity)%</strong>
+                    <div class="fill-meter"><i style="height:@Css(F.Current.Humidity)%"></i></div>
+                    <p class="tile-sub">@(F.Current.Humidity > 70 ? "Sticky out there." : F.Current.Humidity < 30 ? "Dry air today." : "Comfortable.")</p>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>☔</span> PRECIPITATION</h2>
+                    <strong class="tile-mid">@F.Daily.PrecipitationTotal.FirstOrDefault().ToString(Units.Celsius ? "0.#" : "0.##") @(Units.Celsius ? "mm" : "in")</strong>
+                    <p class="tile-sub">Expected today · @Math.Round(F.Daily.PrecipitationChance.FirstOrDefault() ?? 0)% chance</p>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>☁️</span> CLOUD COVER</h2>
+                    <strong class="tile-big">@Math.Round(F.Current.CloudCover)%</strong>
+                    <div class="cloud-dots">@for (var i = 0; i < 10; i++) { <i class="@(i * 10 < F.Current.CloudCover ? "on" : "")"></i> }</div>
+                </div>
+
+                <div class="glass tile">
+                    <h2 class="card-label"><span>⏲️</span> PRESSURE</h2>
+                    <strong class="tile-mid">@Math.Round(F.Current.SurfacePressure)</strong>
+                    <p class="tile-sub">hPa · @(F.Current.SurfacePressure < 1000 ? "Low — unsettled" : F.Current.SurfacePressure > 1020 ? "High — settled" : "Normal")</p>
+                </div>
+            </section>
+
+            <footer class="page-foot">
+                <p>Updated @Updated · @F.TimezoneAbbreviation</p>
+                <p>Data from Open-Meteo. Check official alerts during severe weather.</p>
+            </footer>
+        }
+        else if (Error is not null)
+        {
+            <div class="glass card error-card"><span>🌩️</span><p>@Error</p></div>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public CityLocation City { get; set; } = default!;
+    [Parameter] public CachedForecast? Cached { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public UnitSettings Units { get; set; } = new();
+    [Parameter] public EventCallback<CityLocation> OnShare { get; set; }
+
+    private WeatherForecast? F => Cached?.Forecast;
+    private bool IsDay => F?.Current.IsDay != 0;
+    private List<double> Highs => F?.Daily.Highs ?? [];
+    private List<double> Lows => F?.Daily.Lows ?? [];
+    private double Uv => F?.Daily.UvIndex.FirstOrDefault() ?? 0;
+    private string? Sunrise => F?.Daily.Sunrises.ElementAtOrDefault(0);
+    private string? Sunset => F?.Daily.Sunsets.ElementAtOrDefault(0);
+    private string? NextSunrise => DateTime.TryParse(F?.Current.Time, out var now) && DateTime.TryParse(Sunrise, out var rise) && now > rise
+        ? F?.Daily.Sunrises.ElementAtOrDefault(1) : Sunrise;
+    private double SunProgress => WeatherPresentation.DaylightProgress(F?.Current.Time, Sunrise, Sunset);
+    private string? Stale => Error is not null && F is not null ? Error : null;
+    private string Updated => Cached is null ? "" : Cached.FetchedAt.ToLocalTime().ToString("h:mm tt");
+
+    private string FeelsNote
+    {
+        get
+        {
+            var diff = F!.Current.FeelsLike - F.Current.Temperature;
+            return Math.Abs(diff) < 2 ? "Similar to the actual temperature." : diff < 0 ? "Wind is making it feel cooler." : "Humidity is making it feel warmer.";
+        }
+    }
+
+    private double RangeMin => Days.Select(d => d.Low).DefaultIfEmpty(0).Min();
+    private double RangeMax => Days.Select(d => d.High).DefaultIfEmpty(1).Max();
+
+    private IEnumerable<Day> Days => F is null ? [] : Enumerable.Range(0, Math.Min(10, F.Daily.Dates.Count)).Select(i => new Day(
+        i,
+        i == 0 ? "Today" : DateTime.Parse(F.Daily.Dates[i]).ToString("ddd"),
+        F.Daily.WeatherCodes.ElementAtOrDefault(i),
+        F.Daily.Lows.ElementAtOrDefault(i),
+        F.Daily.Highs.ElementAtOrDefault(i),
+        (int?)Math.Round(F.Daily.PrecipitationChance.ElementAtOrDefault(i) ?? 0)));
+
+    private IEnumerable<HourItem> Hours
+    {
+        get
+        {
+            if (F is null) yield break;
+            var h = F.Hourly;
+            var nowHour = F.Current.Time.Length >= 13 ? F.Current.Time[..13] + ":00" : "";
+            var start = Math.Max(0, h.Times.FindIndex(t => string.CompareOrdinal(t, nowHour) >= 0));
+            var events = F.Daily.Sunrises.Select(s => (Time: s, Kind: HourKind.Sunrise))
+                .Concat(F.Daily.Sunsets.Select(s => (Time: s, Kind: HourKind.Sunset)))
+                .Where(e => DateTime.TryParse(e.Time, out _)).ToList();
+
+            for (var i = start; i < Math.Min(start + 25, h.Times.Count); i++)
+            {
+                if (!DateTime.TryParse(h.Times[i], out var time)) continue;
+                yield return new HourItem(
+                    i == start ? "Now" : time.ToString("h tt").ToLowerInvariant().Replace(" ", ""),
+                    WeatherPresentation.Emoji(h.WeatherCodes.ElementAtOrDefault(i), h.IsDay.ElementAtOrDefault(i) != 0),
+                    i == start ? $"{Math.Round(F.Current.Temperature)}°" : $"{Math.Round(h.Temperatures.ElementAtOrDefault(i))}°",
+                    (int?)Math.Round(h.PrecipitationChance.ElementAtOrDefault(i) ?? 0),
+                    HourKind.Hour);
+
+                foreach (var e in events)
+                {
+                    var at = DateTime.Parse(e.Time);
+                    if (at > time && at < time.AddHours(1) && i < start + 24)
+                        yield return new HourItem(at.ToString("h:mm").ToLowerInvariant(), e.Kind == HourKind.Sunrise ? "🌅" : "🌇",
+                            e.Kind == HourKind.Sunrise ? "Sunrise" : "Sunset", null, e.Kind);
+                }
+            }
+        }
+    }
+
+    private string Temp(double value) => $"{Math.Round(value)}°";
+    private static string Time(string? value) => DateTime.TryParse(value, out var t) ? t.ToString("h:mm tt") : "—";
+    private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Colors the range bar from cool to hot, in °F-equivalent.</summary>
+    private string BarGradient(double low, double high)
+    {
+        string Color(double t)
+        {
+            var f = Units.Celsius ? t * 9 / 5 + 32 : t;
+            return f switch { < 20 => "#7cc6ff", < 40 => "#5fd3e6", < 55 => "#7be0a5", < 70 => "#d9f25d", < 82 => "#ffc94a", < 92 => "#ff9147", _ => "#ff5a4e" };
+        }
+        return $"linear-gradient(90deg,{Color(low)},{Color(high)})";
+    }
+
+    private enum HourKind { Hour, Sunrise, Sunset }
+    private sealed record HourItem(string Label, string Icon, string Value, int? Rain, HourKind Kind);
+    private sealed record Day(int Index, string Name, int Code, double Low, double High, int? Rain);
+}

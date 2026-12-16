@@ -1,0 +1,101 @@
+@page "/cities"
+@implements IDisposable
+@inject AppState State
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<PageTitle>Cities — WattWeather</PageTitle>
+
+<section class="screen list-screen">
+    <header class="large-title">
+        <h1>Weather</h1>
+        <button type="button" class="glass-icon" aria-label="Add a city" @onclick="() => _searchOpen = true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+    </header>
+
+    <button type="button" class="fake-search" @onclick="() => _searchOpen = true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
+        Search for a city or ZIP
+    </button>
+
+    @if (State.Cities.Count == 0)
+    {
+        <div class="empty-list"><span>🏙️</span><p>No cities yet. Add one and it'll show up here with live conditions.</p></div>
+    }
+
+    <ul class="city-cards">
+        @foreach (var (city, index) in State.Cities.Select((c, i) => (c, i)))
+        {
+            var f = State.GetCached(city)?.Forecast;
+            var mood = f is null ? "cloudy-day" : WeatherPresentation.Mood(f.Current.WeatherCode, f.Current.IsDay != 0);
+            <li @key="city.Key" class="swipe-row" style="--i:@index">
+                <div class="swipe-track">
+                    <button type="button" class="city-card mood-@mood" @onclick="() => OpenAsync(index)">
+                        <span class="cc-left">
+                            <strong>@city.Name @if (city.IsCurrentLocation) { <small>➤</small> }</strong>
+                            <span>@(city.IsCurrentLocation ? "Current location" : LocalTime(f) ?? city.State)</span>
+                            <em>@(f is null ? "Loading…" : WeatherPresentation.Label(f.Current.WeatherCode))</em>
+                        </span>
+                        <span class="cc-right">
+                            <b>@(f is null ? "--" : $"{Math.Round(f.Current.Temperature)}°")</b>
+                            @if (f is not null) { <small>H:@Math.Round(f.Daily.Highs.FirstOrDefault())° L:@Math.Round(f.Daily.Lows.FirstOrDefault())°</small> }
+                        </span>
+                    </button>
+                    <button type="button" class="swipe-delete" aria-label="Remove @city.Name" @onclick="() => RemoveAsync(city)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" /></svg>
+                    </button>
+                </div>
+            </li>
+        }
+    </ul>
+    @if (State.Cities.Count > 0) { <p class="hint">Swipe a city left to remove it.</p> }
+</section>
+
+<SearchSheet Open="_searchOpen" OnClose="() => _searchOpen = false" OnPicked="AddAsync" />
+
+@code {
+    private bool _searchOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await State.InitializeAsync();
+        State.Changed += OnChanged;
+        foreach (var city in State.Cities.ToList()) _ = State.EnsureForecastAsync(city);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var c = State.Selected is { } s ? State.GetCached(s)?.Forecast : null;
+            await Js.InvokeVoidAsync("wattWeather.sky.set", c is null ? "clear-night" : WeatherPresentation.Mood(c.Current.WeatherCode, c.Current.IsDay != 0));
+        }
+    }
+
+    private static string? LocalTime(WeatherForecast? f) =>
+        f is not null && DateTime.TryParse(f.Current.Time, out var t) ? t.ToString("h:mm tt") : null;
+
+    private async Task OpenAsync(int index)
+    {
+        await State.SelectAsync(index);
+        Navigation.NavigateTo("");
+    }
+
+    private async Task AddAsync(CityLocation city)
+    {
+        _searchOpen = false;
+        var index = await State.AddCityAsync(city);
+        _ = State.EnsureForecastAsync(city);
+        Navigation.NavigateTo("");
+    }
+
+    private async Task RemoveAsync(CityLocation city)
+    {
+        await Js.InvokeVoidAsync("wattWeather.haptic", 20);
+        await State.RemoveCityAsync(city);
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => State.Changed -= OnChanged;
+}

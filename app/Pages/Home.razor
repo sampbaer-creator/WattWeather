@@ -1,135 +1,216 @@
 @page "/"
-@inherits LocationPageBase
-@inject NavigationManager Navigation
+@implements IAsyncDisposable
+@inject AppState State
 @inject IJSRuntime Js
+@inject NavigationManager Navigation
+@inject WeatherService Api
 
-<PageTitle>@ShareTitle</PageTitle>
-<HeadContent>
-    <meta property="og:title" content="@ShareTitle" />
-    <meta property="og:description" content="@ShareDescription" />
-    <meta name="twitter:title" content="@ShareTitle" />
-    <meta name="twitter:description" content="@ShareDescription" />
-</HeadContent>
+<PageTitle>@Title</PageTitle>
 
-<section class="weather-hero">
-    <div>
-        <span class="kicker">YOUR WEATHER, MINUS THE CLUTTER</span>
-        <h1>What’s it doing <em>outside?</em></h1>
-        <p>Type any U.S. city or ZIP code. Get current conditions, today’s details, and a friendly seven-day forecast.</p>
-        <div class="proof"><span>Live weather</span><span>No account</span><span>U.S. locations</span></div>
-    </div>
-    <div class="weather-orb @WeatherMood">
-        <span class="weather-emoji">@WeatherPresentation.Emoji(Forecast?.Current.WeatherCode ?? 0, Forecast?.Current.IsDay != 0)</span>
-        <strong>@(Forecast is null ? "Hello!" : $"{Math.Round(Forecast.Current.Temperature)}°")</strong>
-        <small>@(Forecast is null ? "Pick a place to begin" : WeatherPresentation.Label(Forecast.Current.WeatherCode))</small>
-    </div>
-</section>
-
-<section id="weather-search" class="search-band">
-    <div><span class="kicker">FIND YOUR FORECAST</span><h2>City or ZIP code</h2></div>
-    <CityPicker Selected="SelectCityAsync" ButtonText="Show me the weather" />
-</section>
-
-@if (!string.IsNullOrWhiteSpace(Error)) { <div class="alert">@Error</div> }
-@if (Loading)
+@if (!_ready)
 {
-    <section class="snapshot snapshot-skeleton" aria-label="Loading weather" aria-busy="true">
-        <div class="skeleton-line wide"></div>
-        <div class="metric-grid">
-            @for (var index = 0; index < 6; index++) { <article><span class="skeleton-line"></span><strong class="skeleton-block"></strong><small class="skeleton-line"></small></article> }
+    <section class="screen boot-screen"><div class="boot-orb"></div></section>
+}
+else if (State.Cities.Count == 0)
+{
+    <section class="screen welcome">
+        <div class="welcome-art" aria-hidden="true">
+            <span class="w-sun"></span><span class="w-cloud c1"></span><span class="w-cloud c2"></span><span class="w-bolt">⚡</span>
         </div>
+        <h1>Watt<span>Weather</span></h1>
+        <p>The sky, dramatically.<br />Live weather for any U.S. city.</p>
+        <button type="button" class="pill-button primary" @onclick="() => _searchOpen = true">Find your sky</button>
+        <button type="button" class="pill-button ghost" @onclick="UseMyLocationAsync">➤ Use my location</button>
+        @if (!string.IsNullOrWhiteSpace(_toast)) { <p class="welcome-note">@_toast</p> }
     </section>
 }
-
-@if (!Loading && City is not null && Forecast is not null)
+else
 {
-    <section class="weather-dashboard">
-        <div class="weather-heading">
-            <div><span class="kicker">RIGHT NOW</span><h2>@City.Name, @City.State</h2><p>@WeatherPresentation.Label(Forecast.Current.WeatherCode) · @Forecast.TimezoneAbbreviation</p></div>
-            <button class="text-button" type="button" @onclick="ShareAsync">Share this forecast ↗</button>
-        </div>
-        @if (!string.IsNullOrWhiteSpace(_shareStatus)) { <p class="field-status">@_shareStatus</p> }
+    <div class="pager" @ref="_pager">
+        @foreach (var (city, index) in State.Cities.Select((c, i) => (c, i)))
+        {
+            <CityWeather @key="city.Key" City="city" Units="State.Units"
+                         Cached="State.GetCached(city)" Error="@_errors.GetValueOrDefault(city.Key)" OnShare="ShareAsync" />
+        }
+    </div>
 
-        <div class="current-weather">
-            <article class="temperature-card">
-                <span class="giant-emoji">@WeatherPresentation.Emoji(Forecast.Current.WeatherCode, Forecast.Current.IsDay != 0)</span>
-                <strong>@Math.Round(Forecast.Current.Temperature)°F</strong>
-                <p>Feels like @Math.Round(Forecast.Current.FeelsLike)°F</p>
-                <small>H @TodayHigh° · L @TodayLow°</small>
-            </article>
-            <div class="weather-specs">
-                <article><span>💧 Humidity</span><strong>@Forecast.Current.Humidity.ToString("0")%</strong></article>
-                <article><span>💨 Wind</span><strong>@Forecast.Current.WindSpeed.ToString("0") mph @WeatherPresentation.WindDirection(Forecast.Current.WindDirection)</strong></article>
-                <article><span>☔ Rain now</span><strong>@Forecast.Current.Precipitation.ToString("0.00") in</strong></article>
-                <article><span>☁️ Cloud cover</span><strong>@Forecast.Current.CloudCover.ToString("0")%</strong></article>
-                <article><span>🌡️ Pressure</span><strong>@Forecast.Current.SurfacePressure.ToString("0") hPa</strong></article>
-                <article><span>🧴 UV index</span><strong>@TodayUv</strong></article>
-                <article><span>🌅 Sunrise</span><strong>@FormatTime(Forecast.Daily.Sunrises.ElementAtOrDefault(0))</strong></article>
-                <article><span>🌇 Sunset</span><strong>@FormatTime(Forecast.Daily.Sunsets.ElementAtOrDefault(0))</strong></article>
-            </div>
-        </div>
+    <div class="page-dots" aria-hidden="true">
+        @for (var i = 0; i < State.Cities.Count; i++)
+        {
+            <i class="@(i == State.SelectedIndex ? "on" : "") @(State.Cities[i].IsCurrentLocation ? "loc" : "")"></i>
+        }
+        <button type="button" class="add-city" aria-label="Add a city" @onclick="() => _searchOpen = true">+</button>
+    </div>
 
-        <div class="forecast-heading"><span class="kicker">NEXT 7 DAYS</span><h2>Your week at a glance</h2></div>
-        <div class="forecast-grid">
-            @foreach (var day in ForecastDays)
-            {
-                <article class="forecast-card">
-                    <span>@day.Name</span>
-                    <b>@WeatherPresentation.Emoji(day.Code)</b>
-                    <strong>@day.High° <small>@day.Low°</small></strong>
-                    <p>@WeatherPresentation.Label(day.Code)</p>
-                    <small>☔ @day.RainChance% · 💨 @day.Wind mph</small>
-                </article>
-            }
+    @if (_showInstall)
+    {
+        <div class="install-banner glass">
+            <span class="install-icon">📲</span>
+            <p><strong>Make it an app</strong>Tap <b>Share</b> then <b>Add to Home Screen</b>.</p>
+            <button type="button" class="glass-icon small" aria-label="Dismiss" @onclick="DismissInstallAsync">✕</button>
         </div>
-        <div class="weather-note">Forecast data from Open-Meteo. Conditions can change, so check local alerts during severe weather.</div>
-    </section>
+    }
 }
+
+@if (!string.IsNullOrWhiteSpace(_toast) && State.Cities.Count > 0) { <div class="toast" @key="_toast">@_toast</div> }
+
+<SearchSheet Open="_searchOpen" OnClose="() => _searchOpen = false" OnPicked="AddCityAsync" />
 
 @code {
     [SupplyParameterFromQuery(Name = "city")] public string? SharedCity { get; set; }
     [SupplyParameterFromQuery(Name = "state")] public string? SharedState { get; set; }
-    private string? _loadedShare;
-    private string? _shareStatus;
-    private string ShareTitle => City is null ? "WattWeather — Simple, fun U.S. weather" : $"{City.Name} weather — WattWeather";
-    private string ShareDescription => City is null ? "Search any U.S. city or ZIP for current conditions and a seven-day forecast." : $"{Math.Round(Forecast?.Current.Temperature ?? 0)}°F and {WeatherPresentation.Label(Forecast?.Current.WeatherCode ?? 0)} in {City.Name}.";
-    private string WeatherMood => (Forecast?.Current.WeatherCode ?? 0) switch { 0 or 1 => "sunny", >= 71 and <= 77 => "snowy", >= 85 and <= 86 => "snowy", >= 95 => "stormy", >= 51 and <= 82 => "rainy", _ => "cloudy" };
-    private string TodayHigh => Math.Round(Forecast?.Daily.Highs.ElementAtOrDefault(0) ?? 0).ToString("0");
-    private string TodayLow => Math.Round(Forecast?.Daily.Lows.ElementAtOrDefault(0) ?? 0).ToString("0");
-    private string TodayUv => (Forecast?.Daily.UvIndex.ElementAtOrDefault(0) ?? 0).ToString("0.0");
-    private IEnumerable<ForecastDay> ForecastDays => Enumerable.Range(0, Math.Min(7, Forecast?.Daily.Dates.Count ?? 0)).Select(index => new ForecastDay(
-        index == 0 ? "Today" : DateTime.Parse(Forecast!.Daily.Dates[index]).ToString("ddd"),
-        Forecast!.Daily.WeatherCodes.ElementAtOrDefault(index),
-        Math.Round(Forecast.Daily.Highs.ElementAtOrDefault(index)).ToString("0"),
-        Math.Round(Forecast.Daily.Lows.ElementAtOrDefault(index)).ToString("0"),
-        Math.Round(Forecast.Daily.PrecipitationChance.ElementAtOrDefault(index)).ToString("0"),
-        Math.Round(Forecast.Daily.MaxWindSpeed.ElementAtOrDefault(index)).ToString("0")));
+
+    private ElementReference _pager;
+    private DotNetObjectReference<Home>? _self;
+    private readonly Dictionary<string, string> _errors = [];
+    private bool _ready, _searchOpen, _showInstall, _pagerAttached;
+    private int _scrolledTo = -1;
+    private string? _toast, _loadedShare;
+    private CancellationTokenSource? _toastCts;
+
+    private string Title => State.Selected is { } c && State.GetCached(c) is { } f
+        ? $"{Math.Round(f.Forecast.Current.Temperature)}° {c.Name} — WattWeather"
+        : "WattWeather";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await State.InitializeAsync();
+        State.Changed += OnStateChanged;
+        _ready = true;
+        var env = await Js.InvokeAsync<EnvInfo>("wattWeather.env");
+        _showInstall = env.Ios && !env.Standalone && await Js.InvokeAsync<string?>("localStorage.getItem", "wattweather.install-dismissed") is null;
+        LoadAround(State.SelectedIndex);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         var key = $"{SharedCity}|{SharedState}";
         if (string.IsNullOrWhiteSpace(SharedCity) || key == _loadedShare) return;
         _loadedShare = key;
-        var matches = await Api.SearchCitiesAsync($"{SharedCity}, {SharedState}");
-        var city = matches.FirstOrDefault(item => item.Name.Equals(SharedCity, StringComparison.OrdinalIgnoreCase) &&
-            (string.IsNullOrWhiteSpace(SharedState) || item.State?.Equals(SharedState, StringComparison.OrdinalIgnoreCase) == true));
-        if (city is not null) await SelectCityAsync(city);
-    }
-
-    private async Task SelectCityAsync(CityLocation city) { await Location.SelectAsync(city); await LoadCityAsync(city); }
-    private async Task ShareAsync()
-    {
-        if (City is null) return;
-        var query = $"?city={Uri.EscapeDataString(City.Name)}&state={Uri.EscapeDataString(City.State ?? "")}";
-        var url = new Uri(new Uri(Navigation.BaseUri), query).ToString();
+        await State.InitializeAsync();
         try
         {
-            var result = await Js.InvokeAsync<string>("wattWeather.share", $"{City.Name} weather", ShareDescription, url);
-            _shareStatus = result == "copied" ? "Forecast link copied!" : null;
+            var matches = await Api.SearchCitiesAsync(SharedCity);
+            var city = matches.FirstOrDefault(c => c.Name.Equals(SharedCity, StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(SharedState) || c.State?.Equals(SharedState, StringComparison.OrdinalIgnoreCase) == true)) ?? matches.FirstOrDefault();
+            if (city is not null) await AddCityAsync(city);
         }
-        catch { _shareStatus = "Sharing is unavailable. Copy the page address instead."; }
+        catch { ShowToast("Couldn't open that shared city."); }
+        Navigation.NavigateTo("", replace: true);
     }
 
-    private static string FormatTime(string? value) => DateTime.TryParse(value, out var time) ? time.ToString("h:mm tt") : "—";
-    private sealed record ForecastDay(string Name, int Code, string High, string Low, string RainChance, string Wind);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_ready) return;
+        var selected = State.Selected;
+        await Js.InvokeVoidAsync("wattWeather.sky.set", MoodFor(selected));
+
+        if (State.Cities.Count == 0) { _pagerAttached = false; _scrolledTo = -1; return; }
+        if (!_pagerAttached)
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("wattWeather.attachPager", _pager, _self);
+            _pagerAttached = true;
+            _scrolledTo = -1;
+        }
+        if (_scrolledTo != State.SelectedIndex)
+        {
+            var smooth = _scrolledTo >= 0;
+            _scrolledTo = State.SelectedIndex;
+            await Js.InvokeVoidAsync("wattWeather.scrollToPage", _pager, State.SelectedIndex, smooth);
+        }
+    }
+
+    private string MoodFor(CityLocation? city)
+    {
+        if (city is null || State.GetCached(city) is not { } c) return State.Cities.Count == 0 ? "clear-night" : "cloudy-day";
+        return WeatherPresentation.Mood(c.Forecast.Current.WeatherCode, c.Forecast.Current.IsDay != 0);
+    }
+
+    [JSInvokable]
+    public async Task OnPageChanged(int index)
+    {
+        _scrolledTo = index;
+        await State.SelectAsync(index);
+        LoadAround(index);
+    }
+
+    [JSInvokable]
+    public async Task OnRefresh(int index)
+    {
+        if (State.Cities.ElementAtOrDefault(index) is { } city) await LoadAsync(city, force: true);
+    }
+
+    private void LoadAround(int index)
+    {
+        foreach (var i in new[] { index, index + 1, index - 1 })
+            if (State.Cities.ElementAtOrDefault(i) is { } city) _ = LoadAsync(city);
+    }
+
+    private async Task LoadAsync(CityLocation city, bool force = false)
+    {
+        var error = await State.EnsureForecastAsync(city, force);
+        if (error is null) _errors.Remove(city.Key); else _errors[city.Key] = error;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AddCityAsync(CityLocation city)
+    {
+        _searchOpen = false;
+        var index = await State.AddCityAsync(city);
+        LoadAround(index);
+    }
+
+    private async Task UseMyLocationAsync()
+    {
+        try
+        {
+            var pos = await Js.InvokeAsync<Coordinates>("wattWeather.geolocate");
+            await AddCityAsync(new CityLocation(CityLocation.CurrentLocationName, pos.Latitude, pos.Longitude, "United States", "US", null));
+        }
+        catch (JSException) { ShowToast("Location is unavailable. Search for a city instead."); }
+    }
+
+    private async Task ShareAsync(CityLocation city)
+    {
+        var f = State.GetCached(city)?.Forecast;
+        var text = f is null ? $"Weather in {city.Name}" : $"{Math.Round(f.Current.Temperature)}{State.Units.TemperatureSuffix} and {WeatherPresentation.Label(f.Current.WeatherCode).ToLowerInvariant()} in {city.Name} {WeatherPresentation.Emoji(f.Current.WeatherCode, f.Current.IsDay != 0)}";
+        var url = city.IsCurrentLocation
+            ? Navigation.BaseUri
+            : new Uri(new Uri(Navigation.BaseUri), $"?city={Uri.EscapeDataString(city.Name)}&state={Uri.EscapeDataString(city.State ?? "")}").ToString();
+        try
+        {
+            var result = await Js.InvokeAsync<string>("wattWeather.share", $"{city.Name} weather", text, url);
+            if (result == "copied") ShowToast("Link copied ✨");
+        }
+        catch { ShowToast("Sharing isn't available here."); }
+    }
+
+    private async Task DismissInstallAsync()
+    {
+        _showInstall = false;
+        await Js.InvokeVoidAsync("localStorage.setItem", "wattweather.install-dismissed", "1");
+    }
+
+    private async void ShowToast(string message)
+    {
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _toast = message;
+        StateHasChanged();
+        try { await Task.Delay(2600, token); _toast = null; StateHasChanged(); } catch (TaskCanceledException) { }
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        State.Changed -= OnStateChanged;
+        try { await Js.InvokeVoidAsync("wattWeather.detachPager", _pager); } catch { }
+        _self?.Dispose();
+    }
+
+    private sealed record EnvInfo(bool Ios, bool Standalone, bool CanInstall);
+    private sealed record Coordinates(double Latitude, double Longitude);
 }

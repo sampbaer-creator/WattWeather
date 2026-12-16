@@ -16,11 +16,13 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             "form-action 'self'; " +
             "frame-ancestors 'none'; " +
             "img-src 'self' data:; " +
+            "manifest-src 'self'; " +
+            "worker-src 'self'; " +
             "object-src 'none'; " +
             "script-src 'self' 'wasm-unsafe-eval'; " +
             "style-src 'self' 'unsafe-inline'; " +
             "upgrade-insecure-requests";
-        headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+        headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()");
         headers.Append("Cross-Origin-Opener-Policy", "same-origin");
         headers.Append("Cross-Origin-Resource-Policy", "same-origin");
 

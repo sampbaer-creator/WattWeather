@@ -1,12 +1,19 @@
 @inherits LayoutComponentBase
 
+<div class="sky" aria-hidden="true">
+    <div class="sky-layer" data-for="clear-day"></div>
+    <div class="sky-layer" data-for="clear-night"></div>
+    <div class="sky-layer" data-for="cloudy-day"></div>
+    <div class="sky-layer" data-for="cloudy-night"></div>
+    <div class="sky-layer" data-for="rain"></div>
+    <div class="sky-layer" data-for="storm"></div>
+    <div class="sky-layer" data-for="snow"></div>
+    <div class="sky-layer" data-for="fog"></div>
+    <div class="sun-glow"></div>
+    <canvas id="sky-canvas"></canvas>
+</div>
+
 <div class="app-shell">
-    <NavMenu />
     <main>@Body</main>
-    <footer class="site-footer">
-        <a class="brand small" href=""><span>W</span> WattWeather</a>
-        <p>Simple weather for any U.S. city or ZIP.</p>
-        <a href="architecture">Architecture</a>
-        <a href="https://github.com/sampbaer-creator/WattWeather" target="_blank" rel="noopener noreferrer">Source ↗</a>
-    </footer>
+    <TabBar />
 </div>
