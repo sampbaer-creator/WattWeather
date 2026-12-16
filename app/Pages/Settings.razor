@@ -1,0 +1,106 @@
+@page "/settings"
+@page "/architecture"
+@inject AppState State
+@inject IJSRuntime Js
+
+<PageTitle>Settings — WattWeather</PageTitle>
+
+<section class="screen list-screen">
+    <header class="large-title"><h1>Settings</h1></header>
+
+    @if (_env is { Standalone: false })
+    {
+        <div class="install-card">
+            <div class="app-icon-big" aria-hidden="true"></div>
+            <div>
+                <strong>Install WattWeather</strong>
+                @if (_env.CanInstall)
+                {
+                    <p>Full screen, instant launch, works offline.</p>
+                    <button type="button" class="pill-button primary small" @onclick="InstallAsync">Install app</button>
+                }
+                else if (_env.Ios)
+                {
+                    <p>In Safari tap <b>Share</b> <span class="share-glyph">⬆︎</span> then <b>Add to Home Screen</b>.</p>
+                }
+                else
+                {
+                    <p>Use your browser menu and choose <b>Install</b> or <b>Add to Home Screen</b>.</p>
+                }
+            </div>
+        </div>
+    }
+
+    <h2 class="group-label">UNITS</h2>
+    <div class="group">
+        <div class="row">
+            <span>Temperature</span>
+            <div class="segmented" role="radiogroup" aria-label="Temperature unit">
+                <button type="button" role="radio" aria-checked="@(!State.Units.Celsius)" class="@(!State.Units.Celsius ? "on" : "")" @onclick="() => SetAsync(State.Units with { Celsius = false })">°F</button>
+                <button type="button" role="radio" aria-checked="@State.Units.Celsius" class="@(State.Units.Celsius ? "on" : "")" @onclick="() => SetAsync(State.Units with { Celsius = true })">°C</button>
+                <i class="thumb" style="transform:translateX(@(State.Units.Celsius ? "100%" : "0"))"></i>
+            </div>
+        </div>
+        <div class="row">
+            <span>Wind speed</span>
+            <div class="segmented" role="radiogroup" aria-label="Wind unit">
+                <button type="button" role="radio" aria-checked="@(!State.Units.Kmh)" class="@(!State.Units.Kmh ? "on" : "")" @onclick="() => SetAsync(State.Units with { Kmh = false })">mph</button>
+                <button type="button" role="radio" aria-checked="@State.Units.Kmh" class="@(State.Units.Kmh ? "on" : "")" @onclick="() => SetAsync(State.Units with { Kmh = true })">km/h</button>
+                <i class="thumb" style="transform:translateX(@(State.Units.Kmh ? "100%" : "0"))"></i>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="group-label">YOUR DATA</h2>
+    <div class="group">
+        <div class="row"><span>Saved cities</span><span class="value">@State.Cities.Count</span></div>
+        <button type="button" class="row danger" @onclick="ClearAsync">@(_confirmClear ? "Tap again to erase everything" : "Clear cities & cached weather")</button>
+    </div>
+    <p class="group-foot">Everything stays on this device. No account, no tracking. Location is used only to fetch your local forecast.</p>
+
+    <h2 class="group-label">UNDER THE HOOD</h2>
+    <div class="group about">
+        <div class="row stack"><strong>⚡ Blazor WebAssembly</strong><small>The whole app is C# running in your browser, installed as a PWA with an offline-ready service worker.</small></div>
+        <div class="row stack"><strong>🛰️ Open-Meteo</strong><small>Live current conditions, 48-hour hourly and 10-day forecasts, plus U.S. city and ZIP geocoding.</small></div>
+        <div class="row stack"><strong>🎨 Living sky</strong><small>A canvas particle engine paints rain, snow, stars, fog, drifting clouds and lightning from the live weather code.</small></div>
+        <div class="row stack"><strong>🛡️ Optional ASP.NET Core API</strong><small>Validated same-origin proxy with caching, rate limiting and strict security headers.</small></div>
+        <a class="row link" href="https://github.com/sampbaer-creator/WattWeather" target="_blank" rel="noopener noreferrer"><span>Source code on GitHub</span><span class="chev">›</span></a>
+    </div>
+    <p class="group-foot center">WattWeather · Weather is informational. Follow official alerts during severe weather.</p>
+</section>
+
+@code {
+    private EnvInfo? _env;
+    private bool _confirmClear;
+
+    protected override async Task OnInitializedAsync() => await State.InitializeAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _env = await Js.InvokeAsync<EnvInfo>("wattWeather.env");
+        var c = State.Selected is { } s ? State.GetCached(s)?.Forecast : null;
+        await Js.InvokeVoidAsync("wattWeather.sky.set", c is null ? "clear-night" : WeatherPresentation.Mood(c.Current.WeatherCode, c.Current.IsDay != 0));
+        StateHasChanged();
+    }
+
+    private async Task SetAsync(UnitSettings units)
+    {
+        await Js.InvokeVoidAsync("wattWeather.haptic", 8);
+        await State.SetUnitsAsync(units);
+    }
+
+    private async Task InstallAsync()
+    {
+        if (await Js.InvokeAsync<bool>("wattWeather.install")) _env = _env! with { Standalone = true };
+    }
+
+    private async Task ClearAsync()
+    {
+        if (!_confirmClear) { _confirmClear = true; return; }
+        _confirmClear = false;
+        await State.ClearAllAsync();
+    }
+
+    private sealed record EnvInfo(bool Ios, bool Standalone, bool CanInstall);
+}

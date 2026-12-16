@@ -9,6 +9,6 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<WeatherService>();
-builder.Services.AddScoped<LocationState>();
+builder.Services.AddScoped<AppState>();
 
 await builder.Build().RunAsync();

@@ -1,24 +1,27 @@
 # WattWeather
 
-### Simple, friendly weather for any U.S. city or ZIP code.
+### The sky, dramatically. Live weather for any U.S. city, built to feel like a native iPhone app.
 
-WattWeather is a responsive weather application built with C# and Blazor WebAssembly. Enter a U.S. city or ZIP code to quickly see current conditions, detailed weather measurements, and a seven-day forecast—no account required.
+WattWeather is a C# / Blazor WebAssembly Progressive Web App. Add it to your Home Screen and it launches full screen, works offline from its last forecast, and paints a living, animated sky that matches the weather outside.
 
-[Open WattWeather](https://sampbaer-creator.github.io/WattWeather/) · [Explore the architecture](https://sampbaer-creator.github.io/WattWeather/architecture)
+[Open WattWeather](https://sampbaer-creator.github.io/WattWeather/)
 
 ## What it does
 
-- Searches U.S. locations by city name or ZIP code
-- Shows the current temperature and “feels like” temperature
-- Displays the current condition with a friendly day or night icon
-- Shows today’s high and low temperatures
-- Reports humidity, precipitation, cloud cover, and surface pressure
-- Shows wind speed and compass direction
-- Displays the UV index, sunrise, and sunset
-- Provides a seven-day forecast with daily highs, lows, rain chances, and wind
-- Creates shareable city forecast links without including personal information
-- Adapts to desktop and mobile screens
-- Handles loading, empty, network-error, and unavailable-data states
+- **Living sky.** A canvas particle engine draws rain, snow, drifting clouds, fog, twinkling stars, sun glow and lightning flashes from the live weather code
+- **Swipe between cities.** Save up to 12 cities (or use your current location) and swipe between them, with page dots like the native Weather app
+- **Pull to refresh**, a large title that collapses as you scroll, a bottom tab bar, bottom-sheet search and swipe-to-delete city cards
+- **Hourly strip** for the next 24 hours, with sunrise and sunset markers
+- **10-day forecast** with temperature range bars colored from cold to hot
+- **Detail tiles:** UV gauge, animated wind compass, sunrise/sunset arc, feels-like, humidity, precipitation, cloud cover and pressure
+- **°F/°C and mph/km/h** settings
+- **Installable PWA:** web manifest, app icons, iOS standalone metadata and an offline service worker. Forecasts are cached on the device
+- **Shareable links** (`?city=Denver&state=Colorado`) that contain no personal information
+- Respects `prefers-reduced-motion` and safe-area insets
+
+## Install on iPhone
+
+Open the site in Safari → **Share** → **Add to Home Screen**.
 
 ## Technology
 
@@ -27,7 +30,8 @@ WattWeather is a responsive weather application built with C# and Blazor WebAsse
 | Front end | C# and Blazor WebAssembly | Components, application state, routing, and the interactive weather experience |
 | Weather data | Open-Meteo APIs | U.S. geocoding, live weather conditions, and seven-day forecasts |
 | Optional backend | ASP.NET Core | Same-origin API proxying, validation, caching, rate limiting, and security headers |
-| Styling | CSS | Responsive layouts, weather cards, loading skeletons, and accessible visual states |
+| Styling & motion | CSS + Canvas | iOS-style glass UI, spring animations, animated weather particles |
+| PWA | Manifest + service worker | Home Screen install, offline launch |
 | Testing | xUnit | Weather-code presentation, forecast requests, and backend security behavior |
 | Hosting | GitHub Pages | Public static deployment of the Blazor WebAssembly application |
 

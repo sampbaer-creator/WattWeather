@@ -2,35 +2,40 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Search any U.S. city or ZIP for current conditions, weather details, and a friendly seven-day forecast.">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="description" content="Dramatic, live weather for any U.S. city or ZIP: animated skies, hourly and 10-day forecasts. Install it like an app.">
+    <meta name="theme-color" content="#0b1026">
+    <meta name="color-scheme" content="dark">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="WattWeather">
+    <meta name="format-detection" content="telephone=no">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="WattWeather">
-    <meta property="og:title" content="WattWeather — Simple, fun U.S. weather">
-    <meta property="og:description" content="Search any U.S. city or ZIP for current conditions and a seven-day forecast.">
+    <meta property="og:title" content="WattWeather — the sky, dramatically">
+    <meta property="og:description" content="Live weather for any U.S. city with animated skies, hourly and 10-day forecasts.">
     <meta property="og:url" content="https://sampbaer-creator.github.io/WattWeather/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="WattWeather — Simple, fun U.S. weather">
-    <meta name="twitter:description" content="Search any U.S. city or ZIP for current conditions and a seven-day forecast.">
-    <meta name="theme-color" content="#0b0b0b">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://archive-api.open-meteo.com; font-src 'self'; form-action 'self'; img-src 'self' data:; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; upgrade-insecure-requests">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; font-src 'self'; form-action 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; upgrade-insecure-requests">
     <title>WattWeather</title>
     <base href="/">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
     <div id="app">
-        <div class="boot">
-            <span>W</span>
-            <p>Loading WattWeather</p>
+        <div class="boot" aria-label="Loading WattWeather">
+            <img src="icons/icon-192.png" alt="">
             <i></i>
         </div>
     </div>
     <div id="blazor-error-ui">
-        WattWeather hit an unexpected error.
+        Something went sideways.
         <a href="" class="reload">Reload</a>
-        <button class="dismiss" type="button">Dismiss</button>
+        <button class="dismiss" type="button">✕</button>
     </div>
     <script src="js/wattweather.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
